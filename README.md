@@ -4,15 +4,15 @@
 [![rank](https://make.fun/badge/news-image-20261205/sevengacha451/news-image-20261205/rank.svg)](https://make.fun/bounty/news-image-20261205/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261205)
 [![reward](https://make.fun/badge/news-image-20261205/sevengacha451/news-image-20261205/reward.svg)](https://make.fun/bounty/news-image-20261205?utm_source=github&utm_medium=readme&utm_campaign=news-image-20261205)
 
-One image that sums up the world's news of Saturday, 5 December 2026: a leaflet-dropping plane over Havana that Cuba denounces as a "flagrant violation" of its airspace, the firing squad execution at Fort Hood that the US Supreme Court has cleared to go ahead, the fire that killed five at Russia's Sarov nuclear research centre, Norway ousting the Nobel Peace Prize committee's chair for the first time in 125 years, and Kim Jong Un's first state visit to China — a newspaper front page with five photo-style illustrations and a ticker of the day's other stories.
+Saturday, 5 December 2026, as one newspaper front page: leaflets rain over Havana as Cuba protests a "flagrant violation" of its airspace; the US Supreme Court clears the Fort Hood firing squad, the first American military execution since 1961; five die in a fire at Russia's Sarov nuclear research centre; Norway removes the chair of the Nobel Peace Prize committee, a first in 125 years; and Kim Jong Un makes his first state visit to China. Five photo-style illustrations carry the stories, with the rest of the day running in a ticker along the foot.
 
-## Run it
+## Running it
 
 ```sh
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out python3 main.py
 ```
 
-The program copies `entry.png` (1024×1024, under 1 MiB) to the output directory and checks it against the gate's size limits. Running it twice writes identical bytes.
+`main.py` copies `entry.png` — a 1024×1024 picture under the 1 MiB cap — into the output folder, checks it against the gate's limits, and writes the same bytes on every run.
 
 ---
 

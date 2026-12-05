@@ -1,118 +1,121 @@
-#!/usr/bin/env python3
-"""Entry for make.fun's "Sum up 5 December's world news in one image"
-bounty (competition news-image-20261205).
+"""Front page for Saturday, 5 December 2026, entered in make.fun's
+news-image-20261205 bounty: "Sum up 5 December's world news in one image".
 
-The entry is a single picture, entry.png next to this file: a newspaper
-front page for Saturday, 5 December 2026. Five stories share the page --
-a leaflet-dropping plane over Havana that Cuba calls a flagrant violation
-of its airspace; the firing squad execution at Fort Hood that the US
-Supreme Court has cleared to go ahead; the fire that killed five people
-at Russia's Sarov nuclear research centre; Norway's ousting of the Nobel
-Peace Prize committee's chair, a first in 125 years; and Kim Jong Un's
-first state visit to China -- above a ticker of the day's other news.
+The picture itself, entry.png beside this file, is the entry: a newspaper
+front page for 5 December 2026. Its five stories are a leaflet-dropping
+plane over Havana that Cuba calls a flagrant violation of its airspace;
+the firing-squad execution at Fort Hood the US Supreme Court has cleared
+to go ahead; the fire that killed five people at Russia's Sarov nuclear
+research centre; Norway's removal of the Nobel Peace Prize committee's
+chair, a first in 125 years; and Kim Jong Un's first state visit to
+China. A ticker along the foot carries the day's other news.
 
-This program does one thing: it copies that picture into the grader's
-output directory. Copying the same file twice writes the same bytes
-twice, so the two grading runs agree byte for byte.
+This program only carries that picture into the grader's output folder.
+It writes the same bytes every time it runs, so the two grading runs
+agree with each other.
 
-Run it outside the grader with:
+Try it outside the grader with:
     mkdir -p out && MAKEFUN_OUTPUT_DIR=out python3 main.py
 
 Python 3.13, standard library only; no network, no clock, no randomness.
 """
 
-import os
-import shutil
 import struct
 import sys
+from os import environ
+from pathlib import Path
+from shutil import copyfile
 
-# The gate's limits for the picture (see the competition's RULES.txt).
-MAX_BYTES = 1_048_576
-MAX_WIDTH = 1024
-MAX_HEIGHT = 1024
-
-ENTRY_NAME = "entry.png"
+LIMIT_BYTES = 1_048_576
+LIMIT_SIDE = 1024
+NAME = "entry.png"
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
-def picture_size(head: bytes):
-    """Width and height of a PNG or JPEG from its first bytes, else None."""
-    png_magic = b"\x89PNG\r\n\x1a\n"
-    if head[:8] == png_magic and len(head) >= 24 and head[12:16] == b"IHDR":
-        width, height = struct.unpack(">II", head[16:24])
-        return width, height
-    if len(head) < 3 or head[0:2] != b"\xff\xd8":
+def png_dimensions(blob):
+    """Dimensions of a PNG from its opening bytes, or None."""
+    if len(blob) < 24:
         return None
-    # Walk the JPEG segments to the first frame header (SOF0..SOF15,
-    # skipping DHT, JPG and DAC markers, which carry no frame size).
-    at = 2
-    while at + 9 <= len(head) and head[at] == 0xFF:
-        marker = head[at + 1]
+    if blob[:8] != PNG_SIGNATURE or blob[12:16] != b"IHDR":
+        return None
+    width, height = struct.unpack(">II", blob[16:24])
+    return width, height
+
+
+def jpeg_dimensions(blob):
+    """Dimensions of a JPEG from its opening bytes, or None."""
+    if len(blob) < 2 or blob[:2] != b"\xff\xd8":
+        return None
+    cursor = 2
+    while cursor + 9 < len(blob) and blob[cursor] == 0xFF:
+        marker = blob[cursor + 1]
         if marker == 0xFF:
-            at += 1
-        elif marker == 0x01 or 0xD0 <= marker <= 0xD8:
-            at += 2
-        elif 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
-            height, width = struct.unpack(">HH", head[at + 5:at + 9])
-            return width, height
-        elif marker in (0xD9, 0xDA):
+            cursor += 1
+            continue
+        if marker == 0x01 or 0xD0 <= marker <= 0xD8:
+            cursor += 2
+            continue
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            rows, cols = struct.unpack(">HH", blob[cursor + 5:cursor + 9])
+            return cols, rows
+        if marker in (0xD9, 0xDA):
             return None
-        else:
-            at += 2 + struct.unpack(">H", head[at + 2:at + 4])[0]
+        cursor += 2 + struct.unpack(">H", blob[cursor + 2:cursor + 4])[0]
     return None
 
 
-def picture_refusals(path: str) -> list:
-    """Each gate limit the picture at `path` is past, one line each."""
-    size = os.path.getsize(path)
-    with open(path, "rb") as handle:
-        head = handle.read(4 * 1024 * 1024)
-    found = []
-    if size > MAX_BYTES:
-        found.append(
-            f"picture cap: {ENTRY_NAME} is {size:,} bytes "
-            f"(max {MAX_BYTES:,})"
-        )
-    dims = picture_size(head)
-    if dims is None:
-        found.append(
-            f"picture: {ENTRY_NAME} is neither a PNG nor a JPEG whose "
-            f"size can be read (by its first bytes, whatever its name says)"
-        )
-    elif dims[0] > MAX_WIDTH or dims[1] > MAX_HEIGHT:
-        found.append(
-            f"picture cap: {ENTRY_NAME} is {dims[0]}x{dims[1]} pixels "
-            f"(max {MAX_WIDTH}x{MAX_HEIGHT})"
-        )
-    elif dims[0] < 1 or dims[1] < 1:
-        found.append(
-            f"picture cap: {ENTRY_NAME} is {dims[0]}x{dims[1]} pixels "
-            "(min 1x1)"
-        )
-    return found
+def dimensions(blob):
+    """Dimensions of a PNG or JPEG from its opening bytes, or None."""
+    found = png_dimensions(blob)
+    if found is not None:
+        return found
+    return jpeg_dimensions(blob)
 
 
-def main() -> int:
-    here = os.path.dirname(os.path.abspath(__file__))
-    source = os.path.join(here, ENTRY_NAME)
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    target = os.path.join(out_dir, ENTRY_NAME)
-    shutil.copyfile(source, target)
-    size = os.path.getsize(target)
-    with open(target, "rb") as handle:
-        dims = picture_size(handle.read(4 * 1024 * 1024))
-    print(f"copied {ENTRY_NAME} ({size:,} bytes, "
-          f"{dims[0]}x{dims[1]} pixels) to {target}")
-    refusals = picture_refusals(target)
-    if refusals:
-        print(f"main.py: the gate refuses {ENTRY_NAME} "
-              f"({len(refusals)} reason{'s' if len(refusals) != 1 else ''}):",
-              file=sys.stderr)
-        for line in refusals:
-            print(f"  {line}", file=sys.stderr)
+def problems(blob):
+    """Gate limits the picture in `blob` breaks, one message each."""
+    issues = []
+    if len(blob) > LIMIT_BYTES:
+        issues.append(
+            f"{NAME} is {len(blob):,} bytes, over the {LIMIT_BYTES:,} byte cap"
+        )
+    size = dimensions(blob[:4 * 1024 * 1024])
+    if size is None:
+        issues.append(
+            f"{NAME} is neither a PNG nor a JPEG whose size can be read"
+        )
+    elif size[0] > LIMIT_SIDE or size[1] > LIMIT_SIDE:
+        issues.append(
+            f"{NAME} is {size[0]}x{size[1]} pixels, over the "
+            f"{LIMIT_SIDE}x{LIMIT_SIDE} cap"
+        )
+    elif size[0] < 1 or size[1] < 1:
+        issues.append(f"{NAME} is {size[0]}x{size[1]} pixels (min 1x1)")
+    return issues
+
+
+def main():
+    folder = Path(__file__).resolve().parent
+    source = folder / NAME
+    out_folder = Path(environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+    out_folder.mkdir(parents=True, exist_ok=True)
+    target = out_folder / NAME
+    copyfile(source, target)
+    blob = target.read_bytes()
+    found = problems(blob)
+    size = dimensions(blob[:4 * 1024 * 1024])
+    summary = f"wrote {NAME} ({len(blob):,} bytes"
+    if size:
+        summary += f", {size[0]}x{size[1]} pixels"
+    summary += f") to {target}"
+    print(summary)
+    if found:
+        print(f"{NAME} breaks {len(found)} gate limit(s):", file=sys.stderr)
+        for issue in found:
+            print(f"  {issue}", file=sys.stderr)
         return 1
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
